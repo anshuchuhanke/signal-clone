@@ -43,7 +43,7 @@ def make_conv(db: Session, kind: str, members: list[User], admin: User | None = 
 
 def seed(db: Session):
     if db.query(User).count() > 0:
-        return  # already seeded
+        return  # already seeded so now duplicated added
 
     people = [
         ("+15550100001", "You (Demo)"), ("+15550100002", "Aarav Sharma"),
@@ -54,10 +54,10 @@ def seed(db: Session):
     users = []
     for i, (phone, name) in enumerate(people):
         u = User(phone=phone, display_name=name,
-                 last_seen_at=utcnow() - timedelta(minutes=i * 37))
+                 last_seen_at=utcnow() - timedelta(minutes=i * 37)) #making it realistic timestamp
         db.add(u)
         users.append(u)
-    db.flush()
+    db.flush() #it is like git add , their primary keys are assigned but are not commited yet and are ready to be
     me, aarav, priya, rohan, sneha, kabir, ananya, vikram = users
 
     for u in users[1:]:  # you have everyone saved as a contact

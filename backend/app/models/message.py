@@ -20,6 +20,7 @@ class Message(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
+#this table is basically about the time at which message gets sent , delivered and so on
 class MessageReceipt(Base):
     __tablename__ = "message_receipts"
 
@@ -28,6 +29,8 @@ class MessageReceipt(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime)
     read_at: Mapped[datetime | None] = mapped_column(DateTime)
 
+
+#this is again just reactions table , user reacts to a message with an emoji , only one reaction at a time so he/she changes it and reaction updates
 
 class Reaction(Base):
     __tablename__ = "reactions"

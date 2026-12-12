@@ -28,5 +28,7 @@ class Contact(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     contact_user: Mapped[User] = relationship(foreign_keys=[contact_user_id])
+    #this lets us see the contact user directly in python rather than running full query bcz of foreign keys 
+    
 
     
