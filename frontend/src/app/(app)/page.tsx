@@ -1,15 +1,11 @@
-"use client";
+import { MessageCircle } from "lucide-react";
 
-import { useAuth } from "@/store/auth";
-
+// Shown on desktop before any chat is opened.
 export default function Home() {
-  const { user, logout } = useAuth();
   return (
-    <main className="p-8">
-      <p className="text-xl">Signed in as {user?.display_name} ({user?.phone})</p>
-      <button onClick={logout} className="mt-4 rounded-lg bg-[#3A76F0] px-4 py-2 text-white">
-        Log out
-      </button>
-    </main>
+    <div className="flex h-full flex-col items-center justify-center gap-3 text-[var(--text-secondary)]">
+      <MessageCircle size={56} strokeWidth={1.25} />
+      <p className="text-sm">Select a conversation to start messaging</p>
+    </div>
   );
 }

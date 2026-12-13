@@ -1,0 +1,99 @@
+Project signal_clone {
+  database_type: "SQLite"
+  Note: "ER diagram source for https://dbdiagram.io"
+}
+
+Table users {
+  id integer [pk, increment]
+  phone varchar(20) [unique]
+  username varchar(40) [unique]
+  email varchar(255) [unique]
+  auth_subject varchar(36) [unique]
+  display_name varchar(60) [not null]
+  avatar_url varchar(255)
+  about varchar(140) [not null]
+  last_seen_at datetime [not null]
+  created_at datetime [not null]
+  is_demo boolean [not null]
+}
+
+Table contacts {
+  id integer [pk, increment]
+  owner_id integer [not null, ref: > users.id]
+  contact_user_id integer [not null, ref: > users.id]
+  nickname varchar(60)
+  created_at datetime [not null]
+
+  indexes {
+    (owner_id, contact_user_id) [unique]
+  }
+}
+
+Table conversations {
+  id integer [pk, increment]
+  type varchar(10) [not null, note: "direct | group"]
+  name varchar(80)
+  avatar_url varchar(255)
+  created_by integer [ref: > users.id]
+  disappearing_timer integer [note: "Seconds; null means off"]
+  created_at datetime [not null]
+  last_message_at datetime [not null]
+}
+
+Table conversation_members {
+  conversation_id integer [not null, ref: > conversations.id]
+  user_id integer [not null, ref: > users.id]
+  role varchar(10) [not null, note: "admin | member"]
+  joined_at datetime [not null]
+  last_read_message_id integer [note: "Message cursor; deliberately not an FK"]
+
+  indexes {
+    (conversation_id, user_id) [pk]
+    user_id
+  }
+}
+
+Table messages {
+  id integer [pk, increment]
+  conversation_id integer [not null, ref: > conversations.id]
+  sender_id integer [not null, ref: > users.id]
+  body text [not null]
+  type varchar(10) [not null, note: "text | image | file | audio | system"]
+  reply_to_id integer [ref: > messages.id]
+  created_at datetime [not null]
+  expires_at datetime
+  deleted_at datetime
+
+  indexes {
+    (conversation_id, created_at)
+  }
+}
+
+Table message_receipts {
+  message_id integer [not null, ref: > messages.id]
+  user_id integer [not null, ref: > users.id]
+  delivered_at datetime
+  read_at datetime
+
+  indexes {
+    (message_id, user_id) [pk]
+  }
+}
+
+Table reactions {
+  message_id integer [not null, ref: > messages.id]
+  user_id integer [not null, ref: > users.id]
+  emoji varchar(16) [not null]
+
+  indexes {
+    (message_id, user_id) [pk]
+  }
+}
+
+Table attachments {
+  id integer [pk, increment]
+  message_id integer [not null, ref: > messages.id]
+  file_url varchar(255) [not null]
+  mime_type varchar(80) [not null]
+  size integer [not null]
+}

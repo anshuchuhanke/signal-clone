@@ -1,18 +1,14 @@
-"use client";
+import { Suspense } from "react";
+import AppShell, { Loading } from "@/components/AppShell";
 
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/store/auth";
-
+// Wraps EVERY page inside the (app) folder. This file stays a SERVER component.
+// The client-side work (guard + 3-column layout) lives in <AppShell>. Next 16 needs
+// anything that reads the URL (usePathname) to sit inside <Suspense>, otherwise the
+// production build fails with "blocking-prerender-client-hook".
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const { status, hydrate } = useAuth();
-
-  useEffect(() => { hydrate(); }, [hydrate]);
-  useEffect(() => { if (status === "guest") router.replace("/login"); }, [status, router]);
-
-  if (status !== "authed") {
-    return <div className="flex h-screen items-center justify-center text-gray-500">Loading…</div>;
-  }
-  return <>{children}</>;
+  return (
+    <Suspense fallback={<Loading />}>
+      <AppShell>{children}</AppShell>
+    </Suspense>
+  );
 }

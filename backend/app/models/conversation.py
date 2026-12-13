@@ -1,6 +1,8 @@
 from datetime import datetime
-from sqlalchemy import String, DateTime, ForeignKey, Integer
+
+from sqlalchemy import DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.database import Base, utcnow
 from app.models.user import User
 
@@ -24,6 +26,7 @@ class Conversation(Base):
 
 class ConversationMember(Base):
     """Junction table: which user is in which conversation."""
+
     __tablename__ = "conversation_members"
 
     # Composite primary key: the pair (conversation_id, user_id) is unique.
@@ -31,8 +34,8 @@ class ConversationMember(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True, index=True)
     role: Mapped[str] = mapped_column(String(10), default="member")  # "admin" | "member"
     joined_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    # Bookmark for unread counts. Deliberately not a FK to messages: that would make
-    # conversations and messages depend on each other (a circular dependency).
+    # Bookmark for unread counts. Deliberately NOT a foreign key, to avoid a
+    # circular dependency between conversations and messages.
     last_read_message_id: Mapped[int | None] = mapped_column(Integer)
 
     conversation: Mapped[Conversation] = relationship(back_populates="members")
