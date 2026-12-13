@@ -1,6 +1,8 @@
 from datetime import datetime
-from sqlalchemy import String, Text, DateTime, ForeignKey, Integer, Index
+
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base, utcnow
 
 
@@ -20,8 +22,9 @@ class Message(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
-#this table is basically about the time at which message gets sent , delivered and so on
 class MessageReceipt(Base):
+    """One row per (message, recipient): when they got it and when they read it."""
+
     __tablename__ = "message_receipts"
 
     message_id: Mapped[int] = mapped_column(ForeignKey("messages.id"), primary_key=True)
@@ -29,8 +32,6 @@ class MessageReceipt(Base):
     delivered_at: Mapped[datetime | None] = mapped_column(DateTime)
     read_at: Mapped[datetime | None] = mapped_column(DateTime)
 
-
-#this is again just reactions table , user reacts to a message with an emoji , only one reaction at a time so he/she changes it and reaction updates
 
 class Reaction(Base):
     __tablename__ = "reactions"

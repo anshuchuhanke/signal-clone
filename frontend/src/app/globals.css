@@ -1,26 +1,64 @@
 @import "tailwindcss";
 
+/* ---------- Design tokens (measured from the Signal Desktop screenshots) ----------
+   Components never hard-code colours; they use var(--name).
+   Switching light/dark = switching these values.                                    */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --blue: #2c6bed;
+  --blue-hover: #1b57cf;
+  --bg: #ffffff;            /* chat pane */
+  --panel-bg: #f6f6f6;      /* nav rail + chat list */
+  --hover: #ececec;
+  --selected: #e3e3e3;      /* selected chat row, active rail button */
+  --border: #e6e6e6;
+  --text: #1b1b1b;
+  --text-secondary: #6e6e6e;
+  --input-bg: #e8e8e8;      /* search box + message box */
+  --bubble-in: #e8e8e8;
+  --bubble-out: #2c6bed;
+  color-scheme: light;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
+/* Dark: follows the OS unless the user forced light (data-theme="light"). */
 @media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  :root:not([data-theme="light"]) {
+    --bg: #1b1b1b;
+    --panel-bg: #232323;
+    --hover: #2d2d2d;
+    --selected: #404040;
+    --border: #2f2f2f;
+    --text: #f6f6f6;
+    --text-secondary: #a6a6a6;
+    --input-bg: #333333;
+    --bubble-in: #3b3b3b;
+    color-scheme: dark;
   }
 }
+:root[data-theme="dark"] {
+  --bg: #1b1b1b;
+  --panel-bg: #232323;
+  --hover: #2d2d2d;
+  --selected: #404040;
+  --border: #2f2f2f;
+  --text: #f6f6f6;
+  --text-secondary: #a6a6a6;
+  --input-bg: #333333;
+  --bubble-in: #3b3b3b;
+  color-scheme: dark;
+}
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  height: 100%;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* thin scrollbars like the desktop app */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text-secondary) 40%, transparent) transparent;
 }
