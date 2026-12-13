@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { getSupabase } from "@/lib/supabase";
+import { TOKEN_KEY } from "@/lib/api";
 import { useChats } from "@/store/chats";
 
 export function useSocket(enabled: boolean) {
@@ -13,10 +13,8 @@ export function useSocket(enabled: boolean) {
     let cancelled = false;
     let reconnectTimer: ReturnType<typeof setTimeout>;
 
-    const connect = async () => {
-      const { data, error } = await getSupabase().auth.getSession();
-      if (error || cancelled) return;
-      const token = data.session?.access_token;
+    const connect = () => {
+      const token = localStorage.getItem(TOKEN_KEY);
       if (!token) return;
       const base = process.env.NEXT_PUBLIC_WS_URL;
       if (!base) return;

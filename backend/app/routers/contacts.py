@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
-from app.config import DEMO_DATA_ENABLED
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Contact, User
@@ -57,8 +56,6 @@ def add_contact(
     person = db.get(User, payload.user_id)
     if not person:
         raise HTTPException(status_code=404, detail="User not found")
-    if person.is_demo and not DEMO_DATA_ENABLED:
-        raise HTTPException(status_code=404, detail="User not found")
     contact = db.query(Contact).filter(
         Contact.owner_id == user.id,
         Contact.contact_user_id == person.id,
@@ -86,7 +83,9 @@ def search_users(
     if not query:
         return []
     needle = f"%{query.lower()}%"
-    people = db.query(User).filter(
+    return (
+        db.query(User)
+        .filter(
             User.id != user.id,
             or_(
                 User.display_name.ilike(needle),
@@ -94,10 +93,6 @@ def search_users(
                 User.phone.ilike(needle),
             ),
         )
-    if not DEMO_DATA_ENABLED:
-        people = people.filter(User.is_demo.is_(False))
-    return (
-        people
         .order_by(User.display_name)
         .limit(25)
         .all()

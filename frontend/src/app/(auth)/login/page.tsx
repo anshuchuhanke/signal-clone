@@ -1,109 +1,94 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getSupabase, isSupabaseConfigured } from "@/lib/supabase";
+import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/store/auth";
+import type { AuthResponse, VerifyResponse } from "@/lib/types";
+
+type Step = "phone" | "otp" | "profile";
 
 export default function LoginPage() {
   const router = useRouter();
-  const configured = isSupabaseConfigured();
-  const status = useAuth((state) => state.status);
-  const hydrate = useAuth((state) => state.hydrate);
-  const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { status, hydrate, setSession } = useAuth();
+  const [step, setStep] = useState<Step>("phone");
+  const [phone, setPhone] = useState("");
+  const [otp, setOtp] = useState("");
+  const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (status === "authed") router.replace("/");
-  }, [status, router]);
+  // If a valid session already exists, skip onboarding.
+  useEffect(() => { hydrate(); }, [hydrate]);
+  useEffect(() => { if (status === "authed") router.replace("/"); }, [status, router]);
 
-  useEffect(() => {
-    if (!configured) return;
-    let active = true;
-    void hydrate().then((message) => {
-      if (active && message) setError(message);
-    });
-    return () => {
-      active = false;
-    };
-  }, [configured, hydrate]);
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setBusy(true);
+  // Wraps each step: shows a loading state and turns failures into a message.
+  async function run(fn: () => Promise<void>) {
     setError("");
-
+    setBusy(true);
     try {
-      const { error: authError } = await getSupabase().auth.signInWithOtp({
-        email: email.trim().toLowerCase(),
-        options: {
-          shouldCreateUser: false,
-          emailRedirectTo: `${window.location.origin}/login`,
-        },
-      });
-      if (authError) {
-        throw authError;
-      }
-      setSent(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not send a sign-in link.");
+      await fn();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Can't reach the server. It may be waking up, try again.");
     } finally {
       setBusy(false);
     }
-  };
+  }
+
+  const post = <T,>(path: string, body: object) =>
+    api<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+  const submitPhone = () => run(async () => {
+    await post("/auth/request-otp", { phone });
+    setStep("otp");
+  });
+
+  const submitOtp = () => run(async () => {
+    const r = await post<VerifyResponse>("/auth/verify-otp", { phone, otp });
+    if (r.is_new_user) setStep("profile");
+    else setSession(r.token!, r.user!);
+  });
+
+  const submitProfile = () => run(async () => {
+    const r = await post<AuthResponse>("/auth/register", { phone, otp, display_name: name });
+    setSession(r.token, r.user);
+  });
+
+  const input = "w-full rounded-lg border border-gray-300 px-4 py-3 text-lg outline-none focus:border-[#3A76F0]";
+  const button = "w-full rounded-full bg-[#3A76F0] py-3 font-medium text-white disabled:opacity-50";
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--panel-bg)] px-4 py-10">
-      <section className="w-full max-w-md rounded-2xl border border-[var(--border)] bg-[var(--bg)] p-8 shadow-sm">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--blue)] text-2xl font-semibold text-white">
-            S
-          </div>
-          <h1 className="text-2xl font-semibold">Signal Clone</h1>
-          <p className="mt-2 text-sm text-[var(--text-secondary)]">
-            Sign in with an email address invited to this private beta.
-          </p>
-        </div>
-
-        <form onSubmit={submit} className="space-y-4">
-          {!configured && (
-            <p role="alert" className="text-sm text-red-600">
-              Sign-in is not configured. Contact the beta administrator.
-            </p>
-          )}
-          <label className="block text-sm font-medium">
-            Email address
-            <input
-              type="email"
-              autoComplete="email"
-              autoFocus
-              required
-              disabled={sent}
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@example.com"
-              className="mt-2 h-11 w-full rounded-lg border border-[var(--border)] bg-[var(--bg)] px-3 outline-none focus:border-[var(--blue)] disabled:opacity-60"
-            />
-          </label>
-
-          {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-          {sent && (
-            <p role="status" className="text-sm text-[var(--text-secondary)]">
-              If this email has been invited, a sign-in link is on its way.
-            </p>
-          )}
-
-          <button
-            type="submit"
-            disabled={busy || sent || !configured}
-            className="h-11 w-full rounded-lg bg-[var(--blue)] font-medium text-white hover:bg-[var(--blue-hover)] disabled:opacity-60"
-          >
-            {busy ? "Sending…" : "Send sign-in link"}
-          </button>
-        </form>
-      </section>
+    <main className="flex min-h-screen items-center justify-center bg-gray-100 p-4">
+      <div className="w-full max-w-sm space-y-5 rounded-2xl bg-white p-8 shadow">
+        {step === "phone" && (
+          <>
+            <h1 className="text-2xl font-semibold">Your phone number</h1>
+            <p className="text-sm text-gray-500">Enter your phone number to get started. Demo: +15550100001</p>
+            <input className={input} value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+1 555 010 0001" />
+            <button className={button} disabled={busy || phone.length < 7} onClick={submitPhone}>Next</button>
+          </>
+        )}
+        {step === "otp" && (
+          <>
+            <h1 className="text-2xl font-semibold">Enter the code</h1>
+            <p className="text-sm text-gray-500">We sent a code to {phone}. (Demo code: 123456)</p>
+            <input className={input} value={otp} onChange={(e) => setOtp(e.target.value)} maxLength={6} inputMode="numeric" placeholder="000000" />
+            <button className={button} disabled={busy || otp.length !== 6} onClick={submitOtp}>Verify</button>
+            <button className="w-full text-sm text-[#3A76F0]" onClick={() => setStep("phone")}>Wrong number?</button>
+          </>
+        )}
+        {step === "profile" && (
+          <>
+            <h1 className="text-2xl font-semibold">Your profile</h1>
+            <div className="mx-auto flex h-24 w-24 items-center justify-center rounded-full bg-[#3A76F0] text-3xl font-semibold text-white">
+              {name.trim() ? name.trim()[0].toUpperCase() : "?"}
+            </div>
+            <input className={input} value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" maxLength={60} />
+            <button className={button} disabled={busy || !name.trim()} onClick={submitProfile}>Get started</button>
+          </>
+        )}
+        {error && <p className="text-center text-sm text-red-600">{error}</p>}
+      </div>
     </main>
   );
 }

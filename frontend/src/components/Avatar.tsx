@@ -1,7 +1,7 @@
 "use client";
 
 import { Users } from "lucide-react";
-import { usePrivateAsset } from "@/hooks/usePrivateAsset";
+import { assetUrl } from "@/lib/api";
 
 const COLORS = ["#5b7cfa", "#d9534f", "#2a9d8f", "#e0872c", "#8e5ad7", "#3d8f5f", "#c2528b", "#4a8fb8"];
 
@@ -16,10 +16,9 @@ type Props = { name: string; src?: string | null; size?: number; group?: boolean
 
 export default function Avatar({ name, src, size = 48, group = false }: Props) {
   const style = { width: size, height: size, fontSize: size * 0.4 };
-  const asset = usePrivateAsset(src);
-  if (asset.url) {
+  if (src) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={asset.url} alt={name} style={style} className="shrink-0 rounded-full object-cover" />;
+    return <img src={assetUrl(src)} alt={name} style={style} className="shrink-0 rounded-full object-cover" />;
   }
   return (
     <div

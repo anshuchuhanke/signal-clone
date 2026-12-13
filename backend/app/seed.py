@@ -64,7 +64,7 @@ def seed(db: Session):
     users = []
     for i, (phone, name) in enumerate(people):
         u = User(phone=phone, display_name=name,
-                 last_seen_at=utcnow() - timedelta(minutes=i * 37), is_demo=True)
+                 last_seen_at=utcnow() - timedelta(minutes=i * 37))
         db.add(u)
         users.append(u)
     db.flush()
