@@ -1,13 +1,13 @@
 import { create } from "zustand";
-import { api, ApiError } from "@/lib/api";
-import { getSupabase } from "@/lib/supabase";
+import { api, TOKEN_KEY } from "@/lib/api";
 import type { User } from "@/lib/types";
 
 type AuthState = {
   user: User | null;
   status: "loading" | "authed" | "guest";
+  setSession: (token: string, user: User) => void;
   setUser: (user: User) => void;
-  hydrate: () => Promise<string | null>;
+  hydrate: () => Promise<void>;
   logout: () => Promise<void>;
 };
 
@@ -15,34 +15,26 @@ export const useAuth = create<AuthState>((set) => ({
   user: null,
   status: "loading",
 
+  setSession: (token, user) => {
+    localStorage.setItem(TOKEN_KEY, token);
+    set({ user, status: "authed" });
+  },
   setUser: (user) => set({ user }),
 
   hydrate: async () => {
+    if (!localStorage.getItem(TOKEN_KEY)) return set({ user: null, status: "guest" });
     try {
-      const { data, error } = await getSupabase().auth.getSession();
-      if (error) throw error;
-      if (!data.session) {
-        set({ user: null, status: "guest" });
-        return null;
-      }
       const user = await api<User>("/auth/me");
       set({ user, status: "authed" });
-      return null;
-    } catch (cause) {
+    } catch {
+      localStorage.removeItem(TOKEN_KEY);
       set({ user: null, status: "guest" });
-      if (cause instanceof ApiError && [401, 403].includes(cause.status)) {
-        const { error: signOutError } = await getSupabase().auth.signOut();
-        if (signOutError) return `${cause.message}; sign-out failed.`;
-      }
-      return cause instanceof ApiError || cause instanceof Error
-        ? cause.message
-        : "Could not verify beta access.";
     }
   },
 
   logout: async () => {
-    const { error } = await getSupabase().auth.signOut();
-    if (error) throw error;
+    try { await api("/auth/logout", { method: "POST" }); } catch {}
+    localStorage.removeItem(TOKEN_KEY);
     set({ user: null, status: "guest" });
   },
 }));

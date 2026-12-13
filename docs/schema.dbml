@@ -7,14 +7,11 @@ Table users {
   id integer [pk, increment]
   phone varchar(20) [unique]
   username varchar(40) [unique]
-  email varchar(255) [unique]
-  auth_subject varchar(36) [unique]
   display_name varchar(60) [not null]
   avatar_url varchar(255)
   about varchar(140) [not null]
   last_seen_at datetime [not null]
   created_at datetime [not null]
-  is_demo boolean [not null]
 }
 
 Table contacts {

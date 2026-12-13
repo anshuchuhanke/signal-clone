@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Reply, Smile, Timer, Trash2 } from "lucide-react";
 import Avatar, { colorFor } from "@/components/Avatar";
-import { usePrivateAsset } from "@/hooks/usePrivateAsset";
 import ReceiptIcon from "@/components/ReceiptIcon";
+import { assetUrl } from "@/lib/api";
 import { formatBubbleTime } from "@/lib/format";
 import type { Message } from "@/lib/types";
 
@@ -37,7 +37,6 @@ export default function MessageBubble({
   onDelete,
 }: Props) {
   const [reactionsOpen, setReactionsOpen] = useState(false);
-  const asset = usePrivateAsset(msg.attachment?.file_url);
   // "Aarav set disappearing message time to 1 day." -> centered notice line
   if (msg.type === "system") {
     return (
@@ -78,26 +77,26 @@ export default function MessageBubble({
             </div>
           )}
           {msg.attachment && msg.type === "image" && (
-            asset.url ? (
-              <a href={asset.url} target="_blank" rel="noreferrer">
+            msg.attachment.file_url ? (
+              <a href={assetUrl(msg.attachment.file_url)} target="_blank" rel="noreferrer">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={asset.url}
+                  src={assetUrl(msg.attachment.file_url)}
                   alt={msg.body || "Shared image"}
                   className="mb-2 max-h-80 max-w-full rounded-xl object-contain"
                 />
               </a>
-            ) : <p className="mb-2 text-sm opacity-70">{asset.error || "Loading image…"}</p>
+            ) : null
           )}
           {msg.attachment && msg.type === "audio" && (
-            asset.url ? (
-              <audio controls src={asset.url} className="mb-2 max-w-full" />
-            ) : <p className="mb-2 text-sm opacity-70">{asset.error || "Loading audio…"}</p>
+            msg.attachment.file_url ? (
+              <audio controls src={assetUrl(msg.attachment.file_url)} className="mb-2 max-w-full" />
+            ) : null
           )}
           {msg.attachment && msg.type === "file" && (
-            asset.url ? (
+            msg.attachment.file_url ? (
               <a
-                href={asset.url}
+                href={assetUrl(msg.attachment.file_url)}
                 target="_blank"
                 rel="noreferrer"
                 className={`mb-2 flex items-center gap-3 rounded-lg px-3 py-2 ${mine ? "bg-black/10" : "bg-black/5"}`}
@@ -108,7 +107,7 @@ export default function MessageBubble({
                   <span className="text-xs opacity-70">{Math.ceil(msg.attachment.size / 1024)} KB</span>
                 </span>
               </a>
-            ) : <p className="mb-2 text-sm opacity-70">{asset.error || "Loading attachment…"}</p>
+            ) : null
           )}
           <div className="flex flex-wrap items-end justify-end gap-x-3">
             {msg.body && <span className="whitespace-pre-wrap break-words text-base leading-[22px]">{msg.body}</span>}

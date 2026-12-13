@@ -12,14 +12,11 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     phone: Mapped[str | None] = mapped_column(String(20), unique=True, index=True)
     username: Mapped[str | None] = mapped_column(String(40), unique=True)
-    email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True)
-    auth_subject: Mapped[str | None] = mapped_column(String(36), unique=True, index=True)
     display_name: Mapped[str] = mapped_column(String(60))
     avatar_url: Mapped[str | None] = mapped_column(String(255))
     about: Mapped[str] = mapped_column(String(140), default="Hey there! I am using Signal.")
     last_seen_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
-    is_demo: Mapped[bool] = mapped_column(default=False)
 
 
 class Contact(Base):

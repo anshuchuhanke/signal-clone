@@ -1,35 +1,25 @@
 from contextlib import asynccontextmanager
-import mimetypes
 import os
 from pathlib import Path
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app import models  # noqa: F401  (importing registers every table)
-from app.config import BETA_ALLOWED_EMAILS, DATA_DIR, DEMO_DATA_ENABLED, IS_PRODUCTION, SUPABASE_URL
-from app.database import (
-    Base,
-    SessionLocal,
-    engine,
-    get_db,
-    migrate_schema,
-    utcnow,
-    validate_production_storage,
-)
-from app.deps import authenticate_token, get_current_user, resolve_authenticated_user
-from app.models import Attachment, ConversationMember, Message, MessageReceipt, User
+from app.database import Base, SessionLocal, engine, utcnow
+from app.deps import get_current_user
+from app.models import ConversationMember, Message, MessageReceipt, User
 from app.routers import auth, contacts, conversations, messages
+from app.security import decode_token
 from app.seed import seed
 from app.services.receipts import message_statuses
 from app.ws.manager import connection_manager
 
-default_upload_dir = Path(DATA_DIR) / "uploads" if DATA_DIR else Path(__file__).resolve().parent.parent / "uploads"
-UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", default_upload_dir))
+UPLOAD_DIR = Path(__file__).resolve().parent.parent / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 ALLOWED_UPLOADS = {
     "image/jpeg": ".jpg",
@@ -45,23 +35,14 @@ ALLOWED_UPLOADS = {
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    if IS_PRODUCTION and (not SUPABASE_URL or not BETA_ALLOWED_EMAILS):
-        raise RuntimeError("Production requires SUPABASE_URL and BETA_ALLOWED_EMAILS")
-    if IS_PRODUCTION and DEMO_DATA_ENABLED:
-        raise RuntimeError("Production must not seed demo data; set SEED_DEMO_DATA=false")
-    validate_production_storage()
-    if IS_PRODUCTION and DATA_DIR and not UPLOAD_DIR.resolve().is_relative_to(Path(DATA_DIR).resolve()):
-        raise RuntimeError("UPLOAD_DIR must be inside DATA_DIR")
-    UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     Base.metadata.create_all(bind=engine)
-    migrate_schema()
     with SessionLocal() as db:
-        if DEMO_DATA_ENABLED:
-            seed(db)
+        seed(db)
     yield
 
 
 app = FastAPI(title="Signal Clone API", lifespan=lifespan)
+app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 
 # CORS: a browser blocks a page on one origin (localhost:3000 / *.vercel.app) from calling
 # an API on another origin unless the API explicitly allows it.
@@ -106,63 +87,20 @@ async def upload_file(
     }
 
 
-@app.get("/uploads/{filename}")
-def download_file(
-    filename: str,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    if Path(filename).name != filename:
-        raise HTTPException(status_code=404, detail="File not found")
-    file_url = f"/uploads/{filename}"
-    is_avatar = db.query(User.id).filter(User.avatar_url == file_url).first() is not None
-    is_shared_attachment = (
-        db.query(Attachment.id)
-        .join(Message, Attachment.message_id == Message.id)
-        .join(ConversationMember, ConversationMember.conversation_id == Message.conversation_id)
-        .filter(
-            Attachment.file_url == file_url,
-            ConversationMember.user_id == user.id,
-            Message.deleted_at.is_(None),
-            (Message.expires_at.is_(None)) | (Message.expires_at > utcnow()),
-        )
-        .first()
-        is not None
-    )
-    path = UPLOAD_DIR / filename
-    if not path.is_file() or not (is_avatar or is_shared_attachment):
-        raise HTTPException(status_code=404, detail="File not found")
-    return FileResponse(
-        path,
-        media_type=mimetypes.guess_type(filename)[0] or "application/octet-stream",
-        headers={
-            "Cache-Control": "private, max-age=60",
-            "X-Content-Type-Options": "nosniff",
-        },
-    )
-
-
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket, token: str):
-    try:
-        identity = authenticate_token(token)
-    except HTTPException:
+    user_id = decode_token(token)
+    if not user_id:
         await websocket.close(code=1008)
         return
-    with SessionLocal() as db:
-        try:
-            user = resolve_authenticated_user(identity, db)
-        except HTTPException:
-            await websocket.close(code=1008)
-            return
-        user_id = user.id
-        last_seen_at = user.last_seen_at.isoformat()
     was_online = connection_manager.is_online(user_id)
     await connection_manager.connect(user_id, websocket)
     try:
         with SessionLocal() as db:
             peer_ids = _conversation_peer_ids(db, user_id)
             online_peers = [peer_id for peer_id in peer_ids if connection_manager.is_online(peer_id)]
+            user = db.get(User, user_id)
+            last_seen_at = user.last_seen_at.isoformat() if user else None
         for peer_id in online_peers:
             await connection_manager.send_to_user(
                 user_id,

@@ -8,6 +8,8 @@ export type User = {
   last_seen_at: string;
 };
 
+export type AuthResponse = { token: string; user: User };
+export type VerifyResponse = { is_new_user: boolean; token?: string; user?: User };
 export type Contact = { user: User; nickname: string | null };
 export type GroupMember = { user: User; role: "admin" | "member" };
 export type MessageSearchResult = {

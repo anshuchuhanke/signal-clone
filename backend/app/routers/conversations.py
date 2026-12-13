@@ -2,7 +2,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session, aliased, joinedload
 
-from app.config import DEMO_DATA_ENABLED
 from app.database import get_db, utcnow
 from app.deps import get_current_user, require_member
 from app.models import Conversation, ConversationMember, Message, User
@@ -52,7 +51,7 @@ def create_direct(
     if payload.user_id == user.id:
         raise HTTPException(status_code=400, detail="You cannot start a chat with yourself")
     other = db.get(User, payload.user_id)
-    if not other or (other.is_demo and not DEMO_DATA_ENABLED):
+    if not other:
         raise HTTPException(status_code=404, detail="User not found")
 
     mine = aliased(ConversationMember)
@@ -99,9 +98,7 @@ async def create_group(
     if not member_ids:
         raise HTTPException(status_code=422, detail="Select at least one other member")
     people = db.query(User).filter(User.id.in_(member_ids)).all()
-    if len(people) != len(member_ids) or (
-        not DEMO_DATA_ENABLED and any(person.is_demo for person in people)
-    ):
+    if len(people) != len(member_ids):
         raise HTTPException(status_code=404, detail="One or more users were not found")
 
     conversation = Conversation(
@@ -164,9 +161,7 @@ async def add_members(
     }
     new_ids = requested_ids - existing_ids
     people = db.query(User).filter(User.id.in_(new_ids)).all() if new_ids else []
-    if len(people) != len(new_ids) or (
-        not DEMO_DATA_ENABLED and any(person.is_demo for person in people)
-    ):
+    if len(people) != len(new_ids):
         raise HTTPException(status_code=404, detail="One or more users were not found")
     for person in people:
         db.add(ConversationMember(conversation_id=conv_id, user_id=person.id, role="member"))

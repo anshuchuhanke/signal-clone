@@ -1,7 +1,6 @@
-import { getSupabase } from "@/lib/supabase";
-
 const API = process.env.NEXT_PUBLIC_API_URL!;
 const ASSET_BASE = API.replace(/\/api\/?$/, "");
+export const TOKEN_KEY = "signal_token";
 
 export function assetUrl(path: string): string {
   return path.startsWith("/") ? `${ASSET_BASE}${path}` : path;
@@ -13,14 +12,9 @@ export class ApiError extends Error {
   }
 }
 
-// One wrapper for every REST call: adds the current Supabase access token.
+// One wrapper for every REST call: adds the saved demo JWT when available.
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  let token: string | null = null;
-  if (typeof window !== "undefined") {
-    const { data, error } = await getSupabase().auth.getSession();
-    if (error) throw error;
-    token = data.session?.access_token ?? null;
-  }
+  const token = typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   const res = await fetch(`${API}${path}`, {
     ...options,
