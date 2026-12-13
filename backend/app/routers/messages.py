@@ -338,9 +338,7 @@ async def _broadcast_message_event(db: Session, message: Message, event_type: st
 
 @router.post("/{conv_id}/read")
 async def mark_read(conv_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """I opened the chat: move my read bookmark to the newest message and mark
-    the receipts addressed to me as delivered + read. (Pushing this to the sender
-    over WebSocket is added in the real-time step.)"""
+    """Move my read bookmark and mark my pending receipts as delivered and read."""
     member = require_member(conv_id, user, db)
     member.last_read_message_id = (
         db.query(func.max(Message.id)).filter(Message.conversation_id == conv_id).scalar()

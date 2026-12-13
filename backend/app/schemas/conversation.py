@@ -20,7 +20,7 @@ class ConversationOut(BaseModel):
     type: str  # "direct" | "group"
     name: str  # the other person's name for direct chats
     avatar_url: str | None
-    other_user: UserOut | None  # set for direct chats (used for last seen later)
+    other_user: UserOut | None  # set for direct chats
     member_count: int
     last_message: LastMessageOut | None
     unread_count: int

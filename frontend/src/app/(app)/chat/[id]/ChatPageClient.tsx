@@ -16,12 +16,11 @@ import { useChats } from "@/store/chats";
 const RUN_GAP_MS = 3 * 60_000; // bubbles from one sender within 3 min are grouped tightly
 
 function subscribeToMuteChanges(onChange: () => void) {
-  const notify = () => onChange();
-  window.addEventListener("storage", notify);
-  window.addEventListener("signal:mute-change", notify);
+  window.addEventListener("storage", onChange);
+  window.addEventListener("signal:mute-change", onChange);
   return () => {
-    window.removeEventListener("storage", notify);
-    window.removeEventListener("signal:mute-change", notify);
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener("signal:mute-change", onChange);
   };
 }
 
