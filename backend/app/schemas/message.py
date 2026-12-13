@@ -32,7 +32,7 @@ class AttachmentOut(BaseModel):
 
 
 class ReactionCreate(BaseModel):
-    emoji: str = Field(max_length=16)
+    emoji: str = Field(min_length=1, max_length=16)
 
 
 class ReactionOut(BaseModel):

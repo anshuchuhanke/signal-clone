@@ -6,6 +6,7 @@ A Signal Desktop-inspired messaging demo built for the Scaler SDE Fullstack assi
 
 - Phone-number onboarding with a fixed demo OTP (`123456`) and local JWT sessions.
 - Seeded friend-group demo accounts, contacts, and a shared group.
+- Registered users are automatically added as mutual contacts to simplify starting chats.
 - Search chats, message text, and people; add contacts and start direct conversations.
 - Persisted text and attachment sends, optimistic UI, replies, pagination, soft-delete, and reactions.
 - Create groups, manage members as an admin, rename groups, and set disappearing-message timers.

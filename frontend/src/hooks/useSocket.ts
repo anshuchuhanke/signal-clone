@@ -74,6 +74,7 @@ export function useSocket(enabled: boolean) {
 
       socket.onopen = () => {
         reconnectDelay = 1000;
+        window.dispatchEvent(new Event("signal:presence-reset"));
       };
       socket.onmessage = (event) => {
         const payload = JSON.parse(event.data);

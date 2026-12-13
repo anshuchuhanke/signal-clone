@@ -37,7 +37,13 @@ export default function ChatHeader({ name, avatar, group, typing, status, onTitl
           <h2 className="truncate text-base font-semibold">{name}</h2>
         )}
         {(typing || status) && (
-          <p className={`truncate text-xs ${typing ? "text-[var(--blue)]" : "text-[var(--text-secondary)]"}`}>
+          <p className={`truncate text-xs ${
+            typing
+              ? "text-[var(--blue)]"
+              : status === "online"
+                ? "text-emerald-500"
+                : "text-[var(--text-secondary)]"
+          }`}>
             {typing ? "typing…" : status}
           </p>
         )}

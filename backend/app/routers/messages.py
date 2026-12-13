@@ -208,9 +208,6 @@ def _group_reactions(reactions: list[Reaction]) -> dict[str, list[Reaction]]:
     return grouped
 
 
-REACTION_EMOJIS = {"👍", "❤️", "😂", "😮", "😢", "👏"}
-
-
 @actions_router.get("/search", response_model=list[MessageSearchResult])
 def search_messages(
     q: str = Query(min_length=1, max_length=200),
@@ -280,8 +277,6 @@ async def add_reaction(
         raise HTTPException(status_code=404, detail="Message not found")
     require_member(message.conversation_id, user, db)
     emoji = payload.emoji
-    if emoji not in REACTION_EMOJIS:
-        raise HTTPException(status_code=422, detail="Choose a supported reaction")
     reaction = db.get(Reaction, (message_id, user.id))
     if reaction:
         reaction.emoji = emoji

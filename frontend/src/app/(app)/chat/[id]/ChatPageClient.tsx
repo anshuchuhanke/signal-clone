@@ -36,7 +36,7 @@ export default function ChatPageClient() {
   // `messages` becomes null (= loading) without calling setState inside an effect.
   const [loaded, setLoaded] = useState<{ id: string; list: Message[] } | null>(null);
   const [typingState, setTypingState] = useState<{ conversationId: number; active: boolean } | null>(null);
-  const [presence, setPresence] = useState<{ userId: number; online: boolean; lastSeenAt?: string } | null>(null);
+  const [presence, setPresence] = useState<Record<number, { online: boolean; lastSeenAt?: string }>>({});
   const [groupInfoFor, setGroupInfoFor] = useState<string | null>(null);
   const [chatMenuFor, setChatMenuFor] = useState<string | null>(null);
   const groupInfoOpen = groupInfoFor === id;
@@ -139,12 +139,14 @@ export default function ChatPageClient() {
           conversationId: Number(id),
           active: payload.data.user_id !== me?.id && (payload.data.typing ?? false),
         });
-      } else if (payload.type === "presence" && payload.data?.user_id) {
-        setPresence({
-          userId: payload.data.user_id,
-          online: payload.data.online ?? false,
-          lastSeenAt: payload.data.last_seen_at,
-        });
+      } else if (payload.type === "presence" && typeof payload.data?.user_id === "number") {
+        const presenceUserId = payload.data.user_id;
+        const online = payload.data.online ?? false;
+        const lastSeenAt = payload.data.last_seen_at;
+        setPresence((current) => ({
+          ...current,
+          [presenceUserId]: { online, lastSeenAt },
+        }));
       } else if (
         (payload.type === "reaction" || payload.type === "message.deleted") &&
         payload.data?.conversation_id === Number(id)
@@ -161,6 +163,12 @@ export default function ChatPageClient() {
     window.addEventListener("signal:event", refresh);
     return () => window.removeEventListener("signal:event", refresh);
   }, [id, loadChats, me?.id]);
+
+  useEffect(() => {
+    const resetPresence = () => setPresence({});
+    window.addEventListener("signal:presence-reset", resetPresence);
+    return () => window.removeEventListener("signal:presence-reset", resetPresence);
+  }, []);
 
   const loadOlder = async () => {
     if (!messages?.length || !hasMore || loadingOlder || !messageListRef.current) return;
@@ -305,7 +313,7 @@ export default function ChatPageClient() {
 
   const group = conv?.type === "group";
   const otherUser = conv?.other_user;
-  const otherPresence = otherUser && presence?.userId === otherUser.id ? presence : null;
+  const otherPresence = otherUser ? presence[otherUser.id] : undefined;
   const status = group
     ? `${conv?.member_count ?? 0} members`
     : otherUser
