@@ -8,7 +8,9 @@ from sqlalchemy.pool import StaticPool
 
 from app import models
 from app.database import Base, get_db
-from app.routers import auth
+from app.routers import auth, contacts
+from app.models import Contact, User
+from app.security import create_access_token
 
 
 class DemoAuthTests(unittest.TestCase):
@@ -27,6 +29,7 @@ class DemoAuthTests(unittest.TestCase):
 
         app = FastAPI()
         app.include_router(auth.router)
+        app.include_router(contacts.contacts_router)
         app.dependency_overrides[get_db] = override_get_db
         self.app = app
         self.client = TestClient(app)
@@ -74,3 +77,45 @@ class DemoAuthTests(unittest.TestCase):
     def test_indian_numbers_normalize_with_or_without_country_code(self):
         self.assertEqual(auth.normalize_phone("5550100001"), "5550100001")
         self.assertEqual(auth.normalize_phone("+91 55501 00001"), "5550100001")
+
+    def test_registered_users_become_mutual_contacts(self):
+        users = []
+        for phone, name in (("+15550107771", "First User"), ("+15550107772", "Second User")):
+            response = self.client.post(
+                "/api/auth/register",
+                json={"phone": phone, "otp": "123456", "display_name": name},
+            )
+            self.assertEqual(response.status_code, 200)
+            users.append(response.json())
+
+        for user, other in zip(users, reversed(users)):
+            response = self.client.get(
+                "/api/contacts",
+                headers={"Authorization": f"Bearer {user['token']}"},
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                [contact["user"]["id"] for contact in response.json()],
+                [other["user"]["id"]],
+            )
+
+    def test_existing_users_are_backfilled_when_contacts_are_loaded(self):
+        with self.session_factory() as db:
+            first = User(phone="+15550107773", display_name="Existing One")
+            second = User(phone="+15550107774", display_name="Existing Two")
+            db.add_all([first, second])
+            db.commit()
+            first_id = first.id
+            second_id = second.id
+
+        response = self.client.get(
+            "/api/contacts",
+            headers={"Authorization": f"Bearer {create_access_token(first_id)}"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([contact["user"]["id"] for contact in response.json()], [second_id])
+        with self.session_factory() as db:
+            self.assertEqual(
+                db.query(Contact).filter_by(owner_id=second_id, contact_user_id=first_id).count(),
+                1,
+            )

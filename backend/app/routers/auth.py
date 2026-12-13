@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db, utcnow
 from app.deps import get_current_user
 from app.models import User
+from app.services.contacts import ensure_user_contacts
 from app.schemas.auth import AuthOut, PhoneIn, RegisterIn, UserOut, VerifyIn, VerifyOut
 from app.security import create_access_token
 
@@ -54,6 +55,8 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Phone number already registered")
     user = User(phone=phone, display_name=body.display_name.strip(), avatar_url=body.avatar_url)
     db.add(user)
+    db.flush()
+    ensure_user_contacts(db, user)
     db.commit()
     db.refresh(user)
     return AuthOut(token=create_access_token(user.id), user=user)

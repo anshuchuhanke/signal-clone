@@ -7,6 +7,7 @@ from app.deps import get_current_user
 from app.models import Contact, User
 from app.schemas.auth import ProfileUpdate, UserOut
 from app.schemas.contact import ContactCreate, ContactOut
+from app.services.contacts import ensure_user_contacts
 
 contacts_router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 users_router = APIRouter(prefix="/api/users", tags=["users"])
@@ -35,6 +36,8 @@ def update_profile(
 
 @contacts_router.get("", response_model=list[ContactOut])
 def list_contacts(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if ensure_user_contacts(db, user):
+        db.commit()
     rows = (
         db.query(Contact, User)
         .join(User, Contact.contact_user_id == User.id)
