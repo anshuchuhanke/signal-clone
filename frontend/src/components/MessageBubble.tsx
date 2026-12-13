@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Reply, Smile, Timer, Trash2 } from "lucide-react";
+import { Reply, SmilePlus, Timer, Trash2 } from "lucide-react";
+import EmojiPicker from "emoji-picker-react";
 import Avatar, { colorFor } from "@/components/Avatar";
 import ReceiptIcon from "@/components/ReceiptIcon";
 import { assetUrl } from "@/lib/api";
@@ -21,8 +22,6 @@ type Props = {
   onReact?: (message: Message, emoji: string) => void;
   onDelete?: (message: Message) => void;
 };
-
-const EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "👏"];
 
 export default function MessageBubble({
   msg,
@@ -131,12 +130,12 @@ export default function MessageBubble({
             ))}
           </div>
         )}
-        <div className={`absolute top-0 z-10 flex gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] p-1 shadow md:opacity-0 md:group-hover:opacity-100 ${mine ? "right-full mr-1" : "left-full ml-1"}`}>
+        <div className={`absolute top-0 z-10 flex gap-1 rounded-full border border-[var(--border)] bg-[var(--panel-bg)] p-1 shadow-md md:opacity-0 md:group-hover:opacity-100 ${mine ? "right-full mr-1" : "left-full ml-1"}`}>
           <button onClick={() => onReply?.(msg)} aria-label="Reply" className="rounded-full p-1.5 hover:bg-[var(--hover)]">
-            <Reply size={16} />
+            <Reply size={17} />
           </button>
           <button onClick={() => setReactionsOpen((open) => !open)} aria-label="Add reaction" className="rounded-full p-1.5 hover:bg-[var(--hover)]">
-            <Smile size={16} />
+            <SmilePlus size={17} />
           </button>
           {mine && (
             <button onClick={() => onDelete?.(msg)} aria-label="Delete message" className="rounded-full p-1.5 text-red-600 hover:bg-[var(--hover)]">
@@ -145,20 +144,17 @@ export default function MessageBubble({
           )}
         </div>
         {reactionsOpen && (
-          <div className={`absolute top-9 z-10 flex gap-1 rounded-full border border-[var(--border)] bg-[var(--bg)] p-2 shadow ${mine ? "right-0" : "left-0"}`}>
-            {EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                onClick={() => {
-                  onReact?.(msg, emoji);
-                  setReactionsOpen(false);
-                }}
-                aria-label={`React ${emoji}`}
-                className="rounded-full p-1 hover:bg-[var(--hover)]"
-              >
-                {emoji}
-              </button>
-            ))}
+          <div className={`absolute bottom-full z-30 mb-2 ${mine ? "right-0" : "left-0"}`}>
+            <EmojiPicker
+              theme="auto"
+              width={300}
+              height={380}
+              previewConfig={{ showPreview: false }}
+              onEmojiClick={(selection) => {
+                onReact?.(msg, selection.emoji);
+                setReactionsOpen(false);
+              }}
+            />
           </div>
         )}
       </div>

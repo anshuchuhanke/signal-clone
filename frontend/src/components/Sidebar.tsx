@@ -1,9 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Ellipsis, Search, SquarePen } from "lucide-react";
+import {
+  Archive,
+  ChevronRight,
+  Ellipsis,
+  FolderPlus,
+  Menu,
+  Moon,
+  Search,
+  Settings,
+  SquarePen,
+} from "lucide-react";
 import Avatar from "@/components/Avatar";
 import ReceiptIcon from "@/components/ReceiptIcon";
 import NewChatDialog from "@/components/NewChatDialog";
@@ -26,13 +36,21 @@ function previewText(c: Conversation, myId?: number) {
 }
 
 // The middle column: "Chats" title, search box, list of conversations.
-export default function Sidebar() {
+export default function Sidebar({
+  showNavRailToggle,
+  onShowNavRail,
+}: {
+  showNavRailToggle: boolean;
+  onShowNavRail: () => void;
+}) {
   const pathname = usePathname();
   const { user, logout } = useAuth();
   const { conversations, loaded, error, load } = useChats();
   const [query, setQuery] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [notificationMenuOpen, setNotificationMenuOpen] = useState(false);
   const [newChatOpen, setNewChatOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [messageMatches, setMessageMatches] = useState<{
     query: string;
     list: MessageSearchResult[];
@@ -47,6 +65,27 @@ export default function Sidebar() {
     window.addEventListener("signal:new-chat", open);
     return () => window.removeEventListener("signal:new-chat", open);
   }, []);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) {
+        setMenuOpen(false);
+        setNotificationMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        setNotificationMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", dismiss);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      window.removeEventListener("pointerdown", dismiss);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
 
   const q = query.trim().toLowerCase();
   const visible = q ? conversations.filter((c) => c.name.toLowerCase().includes(q)) : conversations;
@@ -75,27 +114,110 @@ export default function Sidebar() {
   return (
     <div className="flex h-full flex-col">
       <div className="relative flex h-16 shrink-0 items-center pl-7 pr-4">
+        <button
+          type="button"
+          onClick={onShowNavRail}
+          aria-label="Show navigation"
+          title="Show navigation"
+          className={`${showNavRailToggle ? "flex" : "flex md:hidden"} mr-2 h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-[var(--hover)]`}
+        >
+          <Menu size={24} strokeWidth={1.5} />
+        </button>
         <h1 className="flex-1 text-[22px] font-semibold">Chats</h1>
         <button className={iconBtn} aria-label="New chat" title="New chat" onClick={() => setNewChatOpen(true)}>
           <SquarePen size={22} strokeWidth={1.5} />
         </button>
-        <button className={iconBtn} aria-label="More" onClick={() => setMenuOpen((o) => !o)}>
-          <Ellipsis size={22} strokeWidth={1.5} />
-        </button>
-        {menuOpen && (
-          <div className="absolute right-4 top-14 z-10 w-44 rounded-xl border border-[var(--border)] bg-[var(--bg)] py-1 shadow-lg">
-            <Link
-              href="/settings"
-              onClick={() => setMenuOpen(false)}
-              className="block px-4 py-2 text-sm hover:bg-[var(--hover)]"
+        <div ref={menuRef} className="relative">
+          <button
+            type="button"
+            className={iconBtn}
+            aria-label="More"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            onClick={() => {
+              setMenuOpen((open) => !open);
+              setNotificationMenuOpen(false);
+            }}
+          >
+            <Ellipsis size={22} strokeWidth={1.5} />
+          </button>
+          {menuOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-[calc(100%+8px)] z-50 w-60 rounded-2xl border border-[var(--border)] bg-[var(--panel-bg)] p-2 shadow-2xl md:right-[-120px]"
             >
-              Settings
-            </Link>
-            <button onClick={logout} className="w-full px-4 py-2 text-left text-sm hover:bg-[var(--hover)]">
-              Log out
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                role="menuitem"
+                disabled
+                title="Archive is not available yet"
+                className="flex h-10 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-[var(--hover)]"
+              >
+                <Archive size={19} />
+                <span>View Archive</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                disabled
+                title="Chat folders are not available yet"
+                className="flex h-10 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-[var(--hover)]"
+              >
+                <FolderPlus size={19} />
+                <span>Add chat folder</span>
+              </button>
+              <div className="relative">
+                <button
+                  type="button"
+                  role="menuitem"
+                  aria-haspopup="menu"
+                  aria-expanded={notificationMenuOpen}
+                  onMouseEnter={() => setNotificationMenuOpen(true)}
+                  onFocus={() => setNotificationMenuOpen(true)}
+                  onClick={() => setNotificationMenuOpen((open) => !open)}
+                  className="flex h-10 w-full items-center gap-3 rounded-lg px-2 text-left text-sm hover:bg-[var(--hover)]"
+                >
+                  <Moon size={19} />
+                  <span className="flex-1">Notification profile</span>
+                  <ChevronRight size={18} />
+                </button>
+                {notificationMenuOpen && (
+                  <div
+                    role="menu"
+                    className="absolute left-[calc(100%-8px)] top-0 z-10 w-60 rounded-2xl border border-[var(--border)] bg-[var(--panel-bg)] p-2 shadow-2xl"
+                  >
+                    <p className="px-2 py-2 text-sm font-semibold">Notification Profile</p>
+                    <div className="my-1 border-t border-[var(--border)]" />
+                    <Link
+                      href="/settings"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setNotificationMenuOpen(false);
+                      }}
+                      className="flex h-10 items-center gap-3 rounded-lg px-2 text-sm hover:bg-[var(--hover)]"
+                    >
+                      <Settings size={19} />
+                      Settings
+                    </Link>
+                  </div>
+                )}
+              </div>
+              <div className="my-1 border-t border-[var(--border)]" />
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenuOpen(false);
+                  logout();
+                }}
+                className="flex h-10 w-full items-center rounded-lg px-2 text-left text-sm hover:bg-[var(--hover)]"
+              >
+                Log out
+              </button>
+            </div>
+          )}
+        </div>
       </div>
       {newChatOpen && <NewChatDialog onClose={() => setNewChatOpen(false)} />}
 

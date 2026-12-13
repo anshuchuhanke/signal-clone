@@ -80,10 +80,11 @@ export function useSocket(enabled: boolean) {
         window.dispatchEvent(new CustomEvent("signal:event", { detail: payload }));
         if (payload.type === "message.new") {
           void loadChats();
-          if (
+          const muted = localStorage.getItem(`signal_muted_${payload.data.conversation_id}`) === "true";
+          if (!muted && (
             window.location.pathname !== `/chat/${payload.data.conversation_id}` ||
             document.visibilityState !== "visible"
-          ) {
+          )) {
             window.dispatchEvent(new CustomEvent("signal:toast", {
               detail: { message: `New message from ${payload.data.sender_name ?? "someone"}` },
             }));

@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import NavRail from "@/components/NavRail";
+import SectionSidebar from "@/components/SectionSidebar";
 import Sidebar from "@/components/Sidebar";
 import ToastHost from "@/components/ToastHost";
 import { useAuth } from "@/store/auth";
@@ -15,6 +16,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { status, hydrate } = useAuth();
+  const [navRailOpen, setNavRailOpen] = useState(true);
   useSocket(status === "authed");
 
   useEffect(() => {
@@ -58,14 +60,26 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // On phones only one pane shows at a time: the list on "/", anything else on the right.
   // From md (768px) up, both are visible side by side.
   const inMain = pathname !== "/";
+  const section = pathname === "/calls" ? "calls" : pathname === "/stories" ? "stories" : null;
 
   return (
     <div className="flex h-screen overflow-hidden">
-      <NavRail />
+      {navRailOpen && <NavRail onHide={() => setNavRailOpen(false)} />}
       <aside
-        className={`${inMain ? "hidden md:block" : "block"} h-full w-full shrink-0 border-r border-[var(--border)] bg-[var(--panel-bg)] md:w-[366px]`}
+        className={`${inMain ? "hidden md:block" : "block"} h-full w-full shrink-0 border-r border-[var(--border)] bg-[var(--panel-bg)] ${section ? "md:w-[258px]" : "md:w-[366px]"}`}
       >
-        <Sidebar />
+        {section ? (
+          <SectionSidebar
+            section={section}
+            showNavRailToggle={!navRailOpen}
+            onShowNavRail={() => setNavRailOpen(true)}
+          />
+        ) : (
+          <Sidebar
+            showNavRailToggle={!navRailOpen}
+            onShowNavRail={() => setNavRailOpen(true)}
+          />
+        )}
       </aside>
       <main className={`${inMain ? "flex" : "hidden md:flex"} h-full min-w-0 flex-1 flex-col bg-[var(--bg)]`}>
         {children}

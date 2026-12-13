@@ -70,3 +70,7 @@ class DemoAuthTests(unittest.TestCase):
             json={"phone": "+15550108888", "otp": "000000", "display_name": "Test User"},
         )
         self.assertEqual(response.status_code, 400)
+
+    def test_indian_numbers_normalize_with_or_without_country_code(self):
+        self.assertEqual(auth.normalize_phone("5550100001"), "5550100001")
+        self.assertEqual(auth.normalize_phone("+91 55501 00001"), "5550100001")

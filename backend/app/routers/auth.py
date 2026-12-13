@@ -14,10 +14,12 @@ MOCK_OTP = "123456"
 
 
 def normalize_phone(raw: str) -> str:
-    phone = re.sub(r"[^\d+]", "", raw)
-    if len(re.sub(r"\D", "", phone)) < 7:
+    digits = re.sub(r"\D", "", raw)
+    if len(digits) < 7:
         raise HTTPException(status_code=422, detail="Enter a valid phone number")
-    return phone
+    if len(digits) == 12 and digits.startswith("91"):
+        return digits[2:]
+    return f"+{digits}" if raw.strip().startswith("+") else digits
 
 
 def check_otp(otp: str) -> None:
