@@ -45,6 +45,14 @@ class DemoSeedTests(unittest.TestCase):
         Base.metadata.drop_all(bind=self.engine)
         self.engine.dispose()
 
+    def test_seed_warns_when_demo_accounts_are_not_configured(self):
+        with self.session_factory() as db:
+            with patch.dict(os.environ, {"DEMO_ACCOUNTS_JSON": ""}):
+                with self.assertLogs("app.seed", level="WARNING") as captured:
+                    seed(db)
+
+        self.assertIn("DEMO_ACCOUNTS_JSON is not configured", captured.output[0])
+
     def test_seed_creates_demo_members_contacts_and_one_group_idempotently(self):
         with self.session_factory() as db:
             with patch.dict(os.environ, {"DEMO_ACCOUNTS_JSON": json.dumps([
