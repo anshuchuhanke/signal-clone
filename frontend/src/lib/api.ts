@@ -1,9 +1,20 @@
-const API = process.env.NEXT_PUBLIC_API_URL!;
-const ASSET_BASE = API.replace(/\/api\/?$/, "");
+const API = process.env.NEXT_PUBLIC_API_URL?.trim() || undefined;
+const ASSET_BASE = API?.replace(/\/api\/?$/, "");
 export const TOKEN_KEY = "signal_token";
 
 export function assetUrl(path: string): string {
-  return path.startsWith("/") ? `${ASSET_BASE}${path}` : path;
+  if (!path.startsWith("/")) return path;
+  if (ASSET_BASE === undefined) {
+    throw new Error("NEXT_PUBLIC_API_URL is not configured; cannot load backend assets.");
+  }
+  return `${ASSET_BASE}${path}`;
+}
+
+function getApiBase(): string {
+  if (!API) {
+    throw new Error("NEXT_PUBLIC_API_URL is not configured; cannot call the backend.");
+  }
+  return API;
 }
 
 export class ApiError extends Error {
@@ -14,9 +25,10 @@ export class ApiError extends Error {
 
 // One wrapper for every REST call: adds the saved demo JWT when available.
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const apiBase = getApiBase();
   const token = typeof window !== "undefined" ? localStorage.getItem(TOKEN_KEY) : null;
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
-  const res = await fetch(`${API}${path}`, {
+  const res = await fetch(`${apiBase}${path}`, {
     ...options,
     headers: {
       ...(!isFormData ? { "Content-Type": "application/json" } : {}),

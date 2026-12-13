@@ -68,7 +68,7 @@ NEXT_PUBLIC_WS_URL=ws://localhost:8000/ws
 - `backend/app/models/`: SQLAlchemy models.
 - `backend/app/services/receipts.py`: calculates sent/delivered/read state from recipient receipt rows.
 
-See [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md), [docs/schema.dbml](docs/schema.dbml), and [NOTES.md](NOTES.md) for the current implementation map, database diagram, and explain-back notes.
+See [docs/INTERVIEW_GUIDE.md](docs/INTERVIEW_GUIDE.md) for the detailed walkthrough, [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) for current scope, [docs/schema.dbml](docs/schema.dbml) for the database diagram, and [NOTES.md](NOTES.md) for explain-back prompts.
 
 ## API overview
 
@@ -102,7 +102,7 @@ WebSockets connect at `/ws?token=<JWT>`. The server and client exchange JSON eve
 
 ## Configuration and deployment
 
-Set `JWT_SECRET` to a random secret and configure the exact frontend origin in backend `CORS_ORIGINS` when hosting the app. SQLite and uploads are stored locally and may be ephemeral on free hosting; data can be lost when the service restarts or redeploys. The in-memory WebSocket manager requires one backend process. For temporary group testing, run the backend locally and expose it using a temporary tunnel; this demo setup is not hardened for production or sensitive data.
+Set `JWT_SECRET` to a random secret, configure the exact frontend origin in backend `CORS_ORIGINS`, and set `NEXT_PUBLIC_API_URL` plus `NEXT_PUBLIC_WS_URL` for every Vercel environment that should run the app. The frontend can prerender without the API URL, but API requests and backend asset links require it at runtime. SQLite and uploads are stored locally and may be ephemeral on free hosting; data can be lost when the service restarts or redeploys. The in-memory WebSocket manager requires one backend process. For temporary group testing, run the backend locally and expose it using a temporary tunnel; this demo setup is not hardened for production or sensitive data.
 
 ## Checks
 
