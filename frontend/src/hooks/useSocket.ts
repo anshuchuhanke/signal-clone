@@ -4,6 +4,52 @@ import { useEffect, useRef } from "react";
 import { TOKEN_KEY } from "@/lib/api";
 import { useChats } from "@/store/chats";
 
+function getWebSocketUrl(): string | null {
+  const configuredUrl = process.env.NEXT_PUBLIC_WS_URL?.trim();
+  const apiUrl = process.env.NEXT_PUBLIC_API_URL?.trim();
+  let url: URL | null = null;
+
+  if (configuredUrl) {
+    try {
+      url = new URL(configuredUrl);
+    } catch {
+      console.warn("NEXT_PUBLIC_WS_URL is invalid; deriving the WebSocket URL from NEXT_PUBLIC_API_URL");
+    }
+  }
+
+  const fromApiUrl = () => {
+    if (!apiUrl) return null;
+    try {
+      const derived = new URL(apiUrl);
+      derived.pathname = `${derived.pathname.replace(/\/api\/?$/, "")}/ws`;
+      derived.search = "";
+      derived.hash = "";
+      return derived;
+    } catch {
+      return null;
+    }
+  };
+
+  if (!url) url = fromApiUrl();
+  if (!url) {
+    console.error("Configure NEXT_PUBLIC_WS_URL or a valid NEXT_PUBLIC_API_URL");
+    return null;
+  }
+
+  url.protocol = url.protocol === "https:" || url.protocol === "wss:" ? "wss:" : "ws:";
+  if (
+    typeof window !== "undefined" &&
+    window.location.hostname !== "localhost" &&
+    window.location.hostname !== "127.0.0.1" &&
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1")
+  ) {
+    url = fromApiUrl() ?? url;
+    url.protocol = url.protocol === "https:" || url.protocol === "wss:" ? "wss:" : "ws:";
+  }
+
+  return `${url.origin}${url.pathname.replace(/\/$/, "")}`;
+}
+
 export function useSocket(enabled: boolean) {
   const loadChats = useChats((state) => state.load);
   const socketRef = useRef<WebSocket | null>(null);
@@ -11,16 +57,24 @@ export function useSocket(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let cancelled = false;
-    let reconnectTimer: ReturnType<typeof setTimeout>;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectDelay = 1000;
 
     const connect = () => {
+      if (cancelled) return;
       const token = localStorage.getItem(TOKEN_KEY);
-      if (!token) return;
-      const base = process.env.NEXT_PUBLIC_WS_URL;
+      if (!token) {
+        console.error("Cannot open the real-time connection: no saved session token");
+        return;
+      }
+      const base = getWebSocketUrl();
       if (!base) return;
       const socket = new WebSocket(`${base}?token=${encodeURIComponent(token)}`);
       socketRef.current = socket;
 
+      socket.onopen = () => {
+        reconnectDelay = 1000;
+      };
       socket.onmessage = (event) => {
         const payload = JSON.parse(event.data);
         window.dispatchEvent(new CustomEvent("signal:event", { detail: payload }));
@@ -45,8 +99,19 @@ export function useSocket(enabled: boolean) {
           payload.type === "conversation.updated"
         ) void loadChats();
       };
+      socket.onerror = () => {
+        console.warn("Signal real-time connection failed; reconnecting");
+        socket.close();
+      };
       socket.onclose = () => {
-        if (!cancelled) reconnectTimer = setTimeout(connect, 2000);
+        if (socketRef.current === socket) socketRef.current = null;
+        if (!cancelled && reconnectTimer === null) {
+          reconnectTimer = setTimeout(() => {
+            reconnectTimer = null;
+            connect();
+          }, reconnectDelay);
+          reconnectDelay = Math.min(reconnectDelay * 2, 30000);
+        }
       };
     };
 
@@ -60,9 +125,11 @@ export function useSocket(enabled: boolean) {
     connect();
     return () => {
       cancelled = true;
-      clearTimeout(reconnectTimer);
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       window.removeEventListener("signal:send", send);
-      socketRef.current?.close();
+      const socket = socketRef.current;
+      socketRef.current = null;
+      socket?.close();
     };
   }, [enabled, loadChats]);
 }
