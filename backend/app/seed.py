@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 
 from sqlalchemy.orm import Session
@@ -16,6 +17,7 @@ from app.models import (
 
 LEGACY_DEMO_PHONES = tuple(f"+1555010000{digit}" for digit in range(1, 9))
 DEMO_GROUP_NAME = "Friends"
+logger = logging.getLogger(__name__)
 
 
 def load_demo_people() -> tuple[tuple[str, str], ...]:
@@ -126,6 +128,9 @@ def remove_legacy_demo_data(db: Session) -> None:
 def seed(db: Session) -> None:
     demo_people = load_demo_people()
     if not demo_people:
+        logger.warning(
+            "DEMO_ACCOUNTS_JSON is not configured; demo users, contacts, and the Friends group were not seeded."
+        )
         return
 
     remove_legacy_demo_data(db)
