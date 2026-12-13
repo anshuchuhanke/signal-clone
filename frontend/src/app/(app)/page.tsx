@@ -1,5 +1,7 @@
 import { MessageCircle } from "lucide-react";
 
+export const instant = false;
+
 // Shown on desktop before any chat is opened.
 export default function Home() {
   return (

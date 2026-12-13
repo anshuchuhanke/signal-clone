@@ -18,6 +18,7 @@ export function formatListTime(iso: string): string {
   if (mins < 60) return `${mins}m`;
   const days = dayDiff(d);
   if (days <= 0) return clock(d);
+  if (days === 1) return "Yesterday";
   if (days < 7) return d.toLocaleDateString([], { weekday: "short" });
   return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }

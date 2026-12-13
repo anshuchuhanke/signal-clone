@@ -5,7 +5,7 @@ A Signal Desktop-inspired messaging demo built for the Scaler SDE Fullstack assi
 ## Features
 
 - Phone-number onboarding with a fixed demo OTP (`123456`) and local JWT sessions.
-- Seeded demo users, contacts, direct chats, groups, and messages.
+- Seeded friend-group demo accounts, contacts, and a shared group.
 - Search chats, message text, and people; add contacts and start direct conversations.
 - Persisted text and attachment sends, optimistic UI, replies, pagination, soft-delete, and reactions.
 - Create groups, manage members as an admin, rename groups, and set disappearing-message timers.
@@ -34,7 +34,7 @@ cp .env.example .env
 uvicorn app.main:app --reload --port 8000 --env-file .env
 ```
 
-The API creates the SQLite schema and seeds sample conversations at startup. By default the database is `backend/signal.db`. Interactive API documentation is at [http://localhost:8000/docs](http://localhost:8000/docs), and the health check is [http://localhost:8000/api/health](http://localhost:8000/api/health).
+The API creates the SQLite schema and idempotently seeds the configured demo accounts, contacts, and the `Friends` group at startup. Configure `DEMO_ACCOUNTS_JSON` privately in the backend environment as a JSON array of `{ "phone": "...", "display_name": "..." }` objects; do not commit real account details. When configured, startup removes the previous seeded sample accounts and their associated chats while preserving unrelated users and conversations. If the variable is unset, no demo-account cleanup or seeding runs. By default the database is `backend/signal.db`. Interactive API documentation is at [http://localhost:8000/docs](http://localhost:8000/docs), and the health check is [http://localhost:8000/api/health](http://localhost:8000/api/health).
 
 ### Frontend
 
@@ -47,7 +47,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). Enter any valid-looking phone number, use OTP `123456`, and create a display name for a new account. Existing sample users are available in the seeded contacts. To test real-time messaging, sign in with two different phone numbers in separate browser sessions.
+Open [http://localhost:3000](http://localhost:3000), enter a configured account phone number, and use OTP `123456`. Configured demo accounts are members of the `Friends` group, so open that chat on separate devices or browser sessions to test real-time messaging. The demo OTP is not production authentication.
 
 The frontend environment file uses the backend's `/api` base URL and `/ws` socket URL:
 

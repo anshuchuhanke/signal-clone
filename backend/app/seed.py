@@ -1,113 +1,178 @@
-from datetime import timedelta
+import json
+import os
 
 from sqlalchemy.orm import Session
 
-from app.database import utcnow
 from app.models import (
-    Contact, Conversation, ConversationMember, Message, MessageReceipt, User,
+    Attachment,
+    Contact,
+    Conversation,
+    ConversationMember,
+    Message,
+    MessageReceipt,
+    Reaction,
+    User,
 )
 
-
-def add_message(conv: Conversation, sender: User, body: str, minutes_ago: int,
-                status: str, db: Session):
-    """status = what the recipients have done: 'sent' | 'delivered' | 'read'."""
-    ts = utcnow() - timedelta(minutes=minutes_ago)
-    msg = Message(conversation_id=conv.id, sender_id=sender.id, body=body, created_at=ts)
-    db.add(msg)
-    db.flush()  # flush so msg.id exists
-    for m in conv.members:
-        if m.user_id == sender.id:
-            m.last_read_message_id = msg.id  # your own messages count as read by you
-            continue
-        receipt = MessageReceipt(message_id=msg.id, user_id=m.user_id)
-        if status in ("delivered", "read"):
-            receipt.delivered_at = ts
-        if status == "read":
-            receipt.read_at = ts
-            m.last_read_message_id = msg.id
-        db.add(receipt)
-    conv.last_message_at = ts
+LEGACY_DEMO_PHONES = tuple(f"+1555010000{digit}" for digit in range(1, 9))
+DEMO_GROUP_NAME = "Friends"
 
 
-def add_system(conv: Conversation, actor: User, body: str, minutes_ago: int, db: Session):
-    """Centered notice line, e.g. 'Aarav set disappearing message time to 1 day.'"""
-    ts = utcnow() - timedelta(minutes=minutes_ago)
-    db.add(Message(conversation_id=conv.id, sender_id=actor.id, body=body, type="system",
-                   created_at=ts))
-    db.flush()
+def load_demo_people() -> tuple[tuple[str, str], ...]:
+    raw = os.getenv("DEMO_ACCOUNTS_JSON", "")
+    if not raw:
+        return ()
+    try:
+        configured = json.loads(raw)
+    except json.JSONDecodeError as error:
+        raise RuntimeError("DEMO_ACCOUNTS_JSON must contain a JSON array.") from error
+    if not isinstance(configured, list):
+        raise RuntimeError("DEMO_ACCOUNTS_JSON must contain a JSON array.")
+
+    people = []
+    for account in configured:
+        if not isinstance(account, dict):
+            raise RuntimeError("Each demo account must be a JSON object.")
+        phone = account.get("phone")
+        display_name = account.get("display_name")
+        if (
+            not isinstance(phone, str)
+            or not phone.strip()
+            or len(phone) > 20
+            or not isinstance(display_name, str)
+            or not display_name.strip()
+            or len(display_name.strip()) > 60
+        ):
+            raise RuntimeError("Each demo account needs a phone and display_name.")
+        people.append((phone.strip(), display_name.strip()))
+    if len({phone for phone, _ in people}) != len(people):
+        raise RuntimeError("DEMO_ACCOUNTS_JSON phone numbers must be unique.")
+    if people and len(people) < 2:
+        raise RuntimeError("Configure at least two demo accounts to create the group.")
+    return tuple(people)
 
 
-def make_conv(db: Session, kind: str, members: list[User], admin: User | None = None,
-              name: str | None = None) -> Conversation:
-    conv = Conversation(
-        type=kind, name=name, created_by=admin.id if admin else None,
-        members=[
-            ConversationMember(user_id=u.id, role="admin" if admin and u.id == admin.id else "member")
-            for u in members
-        ],
+def remove_legacy_demo_data(db: Session) -> None:
+    legacy_ids = {
+        row[0]
+        for row in db.query(User.id).filter(User.phone.in_(LEGACY_DEMO_PHONES)).all()
+    }
+    if not legacy_ids:
+        return
+
+    conversation_ids = {
+        row[0]
+        for row in db.query(ConversationMember.conversation_id)
+        .filter(ConversationMember.user_id.in_(legacy_ids))
+        .all()
+    }
+    conversation_ids.update(
+        row[0]
+        for row in db.query(Conversation.id)
+        .filter(Conversation.created_by.in_(legacy_ids))
+        .all()
     )
-    db.add(conv)
+    conversation_ids.update(
+        row[0]
+        for row in db.query(Message.conversation_id)
+        .filter(Message.sender_id.in_(legacy_ids))
+        .all()
+    )
+
+    message_ids = set()
+    if conversation_ids:
+        message_ids = {
+            row[0]
+            for row in db.query(Message.id)
+            .filter(Message.conversation_id.in_(conversation_ids))
+            .all()
+        }
+
+    if message_ids:
+        db.query(Message).filter(Message.reply_to_id.in_(message_ids)).update(
+            {Message.reply_to_id: None},
+            synchronize_session=False,
+        )
+        db.query(Attachment).filter(Attachment.message_id.in_(message_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(Reaction).filter(Reaction.message_id.in_(message_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(MessageReceipt).filter(MessageReceipt.message_id.in_(message_ids)).delete(
+            synchronize_session=False
+        )
+        db.query(Message).filter(Message.id.in_(message_ids)).delete(synchronize_session=False)
+
+    db.query(Reaction).filter(Reaction.user_id.in_(legacy_ids)).delete(synchronize_session=False)
+    db.query(MessageReceipt).filter(MessageReceipt.user_id.in_(legacy_ids)).delete(
+        synchronize_session=False
+    )
+    if conversation_ids:
+        db.query(ConversationMember).filter(
+            ConversationMember.conversation_id.in_(conversation_ids)
+        ).delete(synchronize_session=False)
+        db.query(Conversation).filter(Conversation.id.in_(conversation_ids)).delete(
+            synchronize_session=False
+        )
+    db.query(Contact).filter(
+        (Contact.owner_id.in_(legacy_ids)) | (Contact.contact_user_id.in_(legacy_ids))
+    ).delete(synchronize_session=False)
+    db.query(User).filter(User.id.in_(legacy_ids)).delete(synchronize_session=False)
     db.flush()
-    return conv
+    db.expunge_all()
 
 
-def seed(db: Session):
-    if db.query(User).count() > 0:
-        return  # already seeded
+def seed(db: Session) -> None:
+    demo_people = load_demo_people()
+    if not demo_people:
+        return
 
-    people = [
-        ("+15550100001", "You (Demo)"), ("+15550100002", "Aarav Sharma"),
-        ("+15550100003", "Priya Patel"), ("+15550100004", "Rohan Mehta"),
-        ("+15550100005", "Sneha Iyer"), ("+15550100006", "Kabir Singh"),
-        ("+15550100007", "Ananya Rao"), ("+15550100008", "Vikram Nair"),
-    ]
-    users = []
-    for i, (phone, name) in enumerate(people):
-        u = User(phone=phone, display_name=name,
-                 last_seen_at=utcnow() - timedelta(minutes=i * 37))
-        db.add(u)
-        users.append(u)
+    remove_legacy_demo_data(db)
+
+    users: dict[str, User] = {}
+    for phone, display_name in demo_people:
+        user = db.query(User).filter(User.phone == phone).one_or_none()
+        if user is None:
+            user = User(phone=phone, display_name=display_name)
+            db.add(user)
+        users[phone] = user
     db.flush()
-    me, aarav, priya, rohan, sneha, kabir, ananya, vikram = users
 
-    for u in users[1:]:  # you have everyone saved as a contact
-        db.add(Contact(owner_id=me.id, contact_user_id=u.id))
+    people = list(users.values())
+    for owner in people:
+        for contact in people:
+            if owner.id == contact.id:
+                continue
+            exists = db.query(Contact.id).filter_by(
+                owner_id=owner.id,
+                contact_user_id=contact.id,
+            ).first()
+            if not exists:
+                db.add(Contact(owner_id=owner.id, contact_user_id=contact.id))
 
-    # ---- Direct chats ----
-    c = make_conv(db, "direct", [me, aarav])
-    add_message(c, aarav, "Hey! Did you finish the assignment?", 300, "read", db)
-    add_message(c, me, "Almost, working on the backend now", 295, "read", db)
-    add_system(c, aarav, "Aarav set disappearing message time to 1 day.", 292, db)
-    add_message(c, aarav, "Nice, send me the repo link when done", 290, "read", db)
-    add_message(c, aarav, "Also are we still on for tomorrow? Buzz 2F if you get here before 7pm "
-                          "otherwise text me and I'll come down to get you", 12, "delivered", db)
-
-    c = make_conv(db, "direct", [me, priya])
-    add_message(c, me, "Happy birthday Priya!", 1500, "read", db)
-    add_message(c, priya, "Thank you so much!", 1490, "read", db)
-
-    c = make_conv(db, "direct", [me, rohan])
-    add_message(c, rohan, "Can you review my PR?", 90, "read", db)
-    add_message(c, me, "Sure, give me 10 minutes", 85, "delivered", db)
-
-    c = make_conv(db, "direct", [me, sneha])
-    add_message(c, sneha, "Lunch today?", 40, "delivered", db)
-    add_message(c, sneha, "I'm near the usual place", 38, "delivered", db)
-
-    c = make_conv(db, "direct", [me, kabir])
-    add_message(c, me, "Sent you the notes", 2900, "sent", db)
-
-    # ---- Groups ----
-    c = make_conv(db, "group", [me, aarav, priya, rohan], admin=me, name="Weekend Trip")
-    add_message(c, me, "Let's plan the trip this weekend", 600, "read", db)
-    add_message(c, priya, "I'm in!", 580, "read", db)
-    add_message(c, rohan, "Which place are we going to?", 570, "read", db)
-    add_message(c, aarav, "How about Manali?", 20, "delivered", db)
-
-    c = make_conv(db, "group", [aarav, me, sneha, ananya, vikram], admin=aarav, name="Project Team")
-    add_message(c, aarav, "Standup at 10 tomorrow", 200, "read", db)
-    add_message(c, ananya, "Works for me", 190, "read", db)
-    add_message(c, vikram, "Same here", 185, "read", db)
-    add_message(c, me, "Great, see you all there", 180, "delivered", db)
+    member_ids = {user.id for user in people}
+    existing_groups = db.query(Conversation).filter_by(
+        type="group",
+        name=DEMO_GROUP_NAME,
+    )
+    if not any(
+        {member.user_id for member in conversation.members} == member_ids
+        for conversation in existing_groups
+    ):
+        admin = users[demo_people[0][0]]
+        group = Conversation(
+            type="group",
+            name=DEMO_GROUP_NAME,
+            created_by=admin.id,
+            members=[
+                ConversationMember(
+                    user_id=user.id,
+                    role="admin" if user.id == admin.id else "member",
+                )
+                for user in people
+            ],
+        )
+        db.add(group)
 
     db.commit()
